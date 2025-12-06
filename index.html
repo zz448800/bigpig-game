@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>大豬2025年末有獎徵答！</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 設定字體為 Inter */
+        body {
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+        }
+
+        /* 慶祝背景圖案 (已修正路徑為 assets/background.jpg) */
+        .celebration-bg {
+            /* 這裡會被 JS 代碼修正為使用 assets/background.jpg */
+            background-size: cover;
+            background-position: center center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            background-color: #BEE3F8; /* 淺藍色 */
+        }
+
+        /* 自定義動畫：禮物盒搖晃、打開、發光 */
+        @keyframes jiggle {
+            0%, 100% { transform: scale(1) rotate(0deg); }
+            25% { transform: scale(1.05) rotate(2deg); }
+            75% { transform: scale(1.05) rotate(-2deg); }
+        }
+
+        @keyframes openAndGlow {
+            0% { opacity: 1; transform: scale(1) rotate(0deg); }
+            50% { opacity: 0.5; transform: scale(1.2) rotate(5deg); }
+            100% { opacity: 0; transform: scale(0.1) rotate(20deg); }
+        }
+
+        @keyframes strongGlow {
+            0% { box-shadow: 0 0 0px #fff; }
+            50% { box-shadow: 0 0 100px 50px #FFD700; /* 金黃色強光 */ }
+            100% { box-shadow: 0 0 0px #fff; }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* 隱藏元素 */
+        .hidden-item {
+            display: none !important;
+        }
+
+        /* 確保圖片在手機上不會溢出 */
+        #giftBoxVisual {
+            max-width: 90%;
+            height: auto;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        /* 響應式內容區塊 */
+        .content-box {
+            min-height: 100px; /* 確保內容區不會跳動 */
+        }
+    </style>
+</head>
+<body class="celebration-bg p-4 flex flex-col items-center justify-center">
+
+    <!-- 主遊戲容器 -->
+    <div id="game-container" class="w-full max-w-md bg-white p-6 rounded-3xl shadow-2xl space-y-4 border-8 border-yellow-300">
+        <h1 class="text-3xl font-extrabold text-center text-red-600 animate-pulse">大豬2025年末有獎徵答！</h1>
+        
+        <p id="message" class="text-lg text-gray-700 text-center font-medium">點擊下方的「開始遊戲」按鈕來開始抽獎！</p>
+
+        <!-- 禮物盒視覺區塊 -->
+        <div class="flex flex-col items-center justify-center p-4">
+            <img id="giftBoxVisual" src="assets/gift1.jpg" alt="神秘禮物盒" class="w-40 h-40 object-contain" />
+            
+            <!-- 加載動畫 -->
+            <div id="loadingSpinner" class="hidden-item flex justify-center items-center mt-4">
+                <svg class="animate-spin h-5 w-5 text-red-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </div>
+        </div>
+
+        <!-- 內容展示區 (顯示問題、答案或獎勵) -->
+        <div id="contentDisplay" class="content-box bg-gray-50 p-4 rounded-xl shadow-inner text-gray-800 transition-all duration-300">
+            <!-- 內容將由 JS 填充 -->
+            <p class="text-sm text-center">準備好迎接挑戰了嗎？</p>
+        </div>
+
+        <!-- 按鈕/操作區 -->
+        <div id="actionArea" class="flex justify-center flex-wrap gap-3 pt-2">
+            <button id="startButton" class="w-full sm:w-auto bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-150">
+                開始遊戲
+            </button>
+        </div>
+    </div>
+
+    <!-- 自訂彈出視窗 (取代 alert) -->
+    <div id="customModal" class="hidden-item fixed inset-0 bg-gray-900 bg-opacity-75 flex items-center justify-center p-4 z-50">
+        <div class="bg-white p-6 rounded-xl max-w-xs w-full shadow-2xl text-center">
+            <h3 id="modalTitle" class="text-xl font-bold mb-3 text-red-600">訊息</h3>
+            <p id="modalMessage" class="text-gray-600 mb-4"></p>
+            <button id="closeModal" class="w-full py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition">
+                確定
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const giftBoxVisual = document.getElementById('giftBoxVisual');
+        const message = document.getElementById('message');
+        const contentDisplay = document.getElementById('contentDisplay');
+        const actionArea = document.getElementById('actionArea');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const gameContainer = document.getElementById('game-container');
+
+        let currentGiftIndex = -1; // -1: 初始畫面, 0-3: 遊戲階段, 4: 爆炸, 5: 結算, 6+: 最終動畫
+        let hasStarted = false;
+
+        // =======================================================
+        // 🚨 圖片檔案名稱對照表 (重要！) 🚨
+        // =======================================================
+
+        /* 請在您的電腦上，將圖片檔案更名為以下安全名稱，並確保它們位於一個名為 /assets/ 的資料夾中：
+        
+        原檔案名 (已修正)：      新安全檔名：
+        ------------------------------------------------------
+        birthday_background.jpg  -> assets/background.jpg (CSS & JS 使用)
+        圖1.jpg                -> assets/gift1.jpg (初始禮物盒)
+        圖2.jpg                -> assets/gift2.jpg
+        圖3.jpg                -> assets/gift3.jpg
+        圖4.jpg                -> assets/gift4.jpg
+        圖5.png                -> assets/explosion.png (爆炸圖)
+        圖6.jpg                -> assets/final_gift1.jpg (最終動畫-圖1)
+        圖7.jpg                -> assets/final_gift2.jpg (最終動畫-圖2)
+        */
+
+        const IMAGE_BASE_PATH = "assets/"; // 設定圖片基礎路徑
+
+        // 遊戲的禮物/問題配置
+        const gifts = [
+            { 
+                image: IMAGE_BASE_PATH + "gift1.jpg", // 原 '圖1.jpg'
+                text: "第一個問題：為什麼豬年是十二生肖的最後一個？", 
+                options: [
+                    { label: "因為豬愛睡覺，跑得慢", isCorrect: true },
+                    { label: "因為歷史上有位皇帝屬豬", isCorrect: false },
+                    { label: "因為在競賽中他讓位給小豬", isCorrect: false },
+                ],
+                content: "" 
+            },
+            { 
+                image: IMAGE_BASE_PATH + "gift2.jpg", // 原 '圖2.jpg'
+                text: "第二個問題：臺灣知名插畫家「大豬」的本名是？", 
+                options: [
+                    { label: "陳大明", isCorrect: false },
+                    { label: "林子偉", isCorrect: true },
+                    { label: "張小華", isCorrect: false },
+                ],
+                content: "" 
+            },
+            { 
+                image: IMAGE_BASE_PATH + "gift3.jpg", // 原 '圖3.jpg'
+                text: "第三個問題：以下哪項是大豬最喜歡做的事情？", 
+                options: [
+                    { label: "跑步健身", isCorrect: false },
+                    { label: "吃美食、睡覺、旅遊", isCorrect: true },
+                    { label: "編寫程式碼 (Code)", isCorrect: false },
+                ],
+                content: "" 
+            },
+            { 
+                image: IMAGE_BASE_PATH + "gift4.jpg", // 原 '圖4.jpg'
+                text: "第四個問題：恭喜您完成挑戰！", 
+                options: [], // 最後一階段沒有選項
+                content: "恭喜您通過了所有考驗！您已獲得進入終極抽獎的資格！現在，請點擊下方的禮物盒，準備迎接您的終極大獎！"
+            },
+        ];
+
+        // 終極獎勵配置 (索引 5)
+        const finalGift = {
+            title: "🏆 終極大獎：驚喜旅遊基金！ ✈️",
+            message: "恭喜大豬！您贏得了一筆特別的「驚喜旅遊基金」，用來實現您下一個美味與睡飽的旅程！好好享受吧！",
+            style: "text-yellow-600 bg-yellow-100 border-yellow-400"
+        };
+
+
+        /**
+         * 顯示自訂彈出訊息框 (取代 alert/confirm)
+         * @param {string} title - 標題
+         * @param {string} msg - 內容訊息
+         */
+        function showModal(title, msg) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalMessage').textContent = msg;
+            document.getElementById('customModal').classList.remove('hidden-item');
+        }
+
+        document.getElementById('closeModal').addEventListener('click', () => {
+            document.getElementById('customModal').classList.add('hidden-item');
+        });
+
+        /**
+         * 處理「開始遊戲」按鈕
+         */
+        document.getElementById('startButton').addEventListener('click', () => {
+            if (!hasStarted) {
+                hasStarted = true;
+                currentGiftIndex = 0;
+                gameContainer.style.animation = 'none'; // 移除任何可能留下的動畫
+                updateGameStage();
+            }
+        });
+        
+        /**
+         * 處理選項按鈕點擊
+         * @param {boolean} isCorrect - 該選項是否為正確答案
+         */
+        function handleOptionClick(isCorrect) {
+            loadingSpinner.classList.remove('hidden-item');
+            actionArea.innerHTML = ''; // 清空選項
+            contentDisplay.innerHTML = ''; // 清空內容區
+
+            if (isCorrect) {
+                message.textContent = '✅ 回答正確！進入下一個階段！';
+                // 禮物盒搖晃動畫
+                giftBoxVisual.style.animation = 'jiggle 0.5s 3'; 
+                setTimeout(() => {
+                    currentGiftIndex++; // 進入下一個禮物/問題
+                    loadingSpinner.classList.add('hidden-item');
+                    giftBoxVisual.style.animation = 'none';
+                    updateGameStage();
+                }, 1500);
+            } else {
+                message.textContent = '❌ 回答錯誤！禮物盒爆炸了！';
+                
+                // 爆炸動畫
+                giftBoxVisual.style.animation = 'openAndGlow 0.5s forwards'; 
+                giftBoxVisual.src = IMAGE_BASE_PATH + "explosion.png"; // 原 '圖5.png'
+                
+                setTimeout(() => {
+                    loadingSpinner.classList.add('hidden-item');
+                    showModal('遊戲結束', '很抱歉，您的禮物盒爆炸了！但不用擔心，遊戲即將重新開始。');
+                    
+                    // 重置遊戲狀態
+                    resetGame();
+                }, 1000);
+            }
+        }
+        
+        /**
+         * 重置遊戲到初始狀態
+         */
+        function resetGame() {
+            hasStarted = false;
+            currentGiftIndex = -1;
+            message.textContent = '點擊下方的「開始遊戲」按鈕來開始抽獎！';
+            contentDisplay.innerHTML = '<p class="text-sm text-center">準備好迎接挑戰了嗎？</p>';
+            actionArea.innerHTML = `
+                <button id="startButton" class="w-full sm:w-auto bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-150">
+                    開始遊戲
+                </button>
+            `;
+            // 確保按鈕事件重新綁定
+            document.getElementById('startButton').addEventListener('click', () => {
+                if (!hasStarted) {
+                    hasStarted = true;
+                    currentGiftIndex = 0;
+                    gameContainer.style.animation = 'none';
+                    updateGameStage();
+                }
+            });
+            giftBoxVisual.src = IMAGE_BASE_PATH + "gift1.jpg"; // 原 '圖1.jpg'
+            giftBoxVisual.classList.remove('hidden-item');
+            giftBoxVisual.onclick = null; // 移除點擊事件
+            giftBoxVisual.style.animation = 'none';
+        }
+
+        /**
+         * 根據 currentGiftIndex 更新遊戲階段 UI
+         */
+        function updateGameStage() {
+            loadingSpinner.classList.add('hidden-item');
+            actionArea.innerHTML = '';
+            contentDisplay.innerHTML = '';
+
+            if (currentGiftIndex < gifts.length) {
+                const gift = gifts[currentGiftIndex];
+                
+                // 1. 更新禮物盒外觀
+                giftBoxVisual.src = gift.image;
+                giftBoxVisual.onclick = null; // 移除點擊事件
+
+                // 2. 更新訊息
+                message.textContent = `第 ${currentGiftIndex + 1} 關！`;
+
+                // 3. 顯示問題/內容
+                contentDisplay.innerHTML = `
+                    <p class="text-lg font-semibold mb-3">${gift.text}</p>
+                    ${gift.content ? `<p class="mb-4">${gift.content}</p>` : ''}
+                `;
+
+                // 4. 顯示選項或下一步按鈕
+                if (gift.options && gift.options.length > 0) {
+                    // 顯示選項按鈕
+                    gift.options.forEach(option => {
+                        const btn = document.createElement('button');
+                        btn.textContent = option.label;
+                        btn.className = 'w-full sm:w-1/3 bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-lg shadow transition duration-150';
+                        btn.onclick = () => handleOptionClick(option.isCorrect);
+                        actionArea.appendChild(btn);
+                    });
+                } else if (currentGiftIndex === gifts.length - 1) {
+                    // 第四個問題 (最後一關) 完成後，準備點擊禮物盒
+                    message.textContent = '🎉 最後一步！請點擊禮物盒拆開最終獎勵！';
+                    giftBoxVisual.onclick = triggerFinalGift;
+                    giftBoxVisual.style.animation = 'jiggle 0.5s infinite'; // 搖晃吸引點擊
+                }
+            } else {
+                 // 發生錯誤，重置遊戲
+                 resetGame();
+            }
+        }
+
+        /**
+         * 處理點擊最終禮物盒事件
+         */
+        function triggerFinalGift() {
+            message.textContent = '🎁 正在打開禮物...';
+            giftBoxVisual.onclick = null; // 防止重複點擊
+            loadingSpinner.classList.remove('hidden-item');
+            
+            // 播放打開動畫
+            giftBoxVisual.style.animation = 'openAndGlow 0.5s forwards';
+            
+            setTimeout(() => {
+                loadingSpinner.classList.add('hidden-item');
+                giftBoxVisual.classList.add('hidden-item'); // 隱藏禮物盒
+                
+                // 顯示終極獎勵
+                contentDisplay.innerHTML = `
+                    <div class="${finalGift.style} p-5 rounded-xl text-center shadow-2xl animate-fadeIn">
+                        <h2 class="text-2xl font-extrabold mb-3">${finalGift.title}</h2>
+                        <p class="text-lg font-medium">${finalGift.message}</p>
+                    </div>
+                `;
+                message.textContent = '🎊 恭喜大豬！2025 年末抽獎圓滿成功！ 🥳';
+
+                // 顯示「再開一次！」按鈕 (觸發彩蛋動畫)
+                actionArea.innerHTML = `
+                    <button id="restartButton" class="w-full sm:w-auto bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-150">
+                        再開一次！
+                    </button>
+                `;
+                 document.getElementById('restartButton').onclick = handleFinalAnimationTrigger;
+            }, 1000);
+        }
+
+
+        /**
+         * 處理「再開一次！」按鈕，觸發最終動畫
+         */
+        function handleFinalAnimationTrigger() {
+            actionArea.innerHTML = '';
+            contentDisplay.innerHTML = '';
+            message.textContent = '⚡️ 發出強光！最大獎即將現身... ⚡️';
+            
+            // 確保 giftBoxVisual 完全重置並顯示
+            giftBoxVisual.classList.remove('hidden-item');
+            giftBoxVisual.src = IMAGE_BASE_PATH + "gift1.jpg"; // 確保是原始禮物盒
+            giftBoxVisual.style.animation = 'none';
+            giftBoxVisual.style.transform = 'scale(1) rotate(0deg)'; // 顯式重設 transform
+            giftBoxVisual.style.opacity = '1';
+            void giftBoxVisual.offsetWidth; // 強制瀏覽器重繪，確保樣式生效
+            
+            // 讓整個容器發出強光
+            const container = document.getElementById('game-container');
+            container.style.animation = 'strongGlow 3s ease-in-out forwards';
+            
+            // 禮物盒發光後消失 (模擬打開)
+            giftBoxVisual.style.animation = 'openAndGlow 0.5s forwards'; 
+
+            loadingSpinner.classList.remove('hidden-item');
+            
+            let finalAnimIndex = 0;
+            const finalAnimImages = [
+                IMAGE_BASE_PATH + "final_gift1.jpg", // 原 '圖6.jpg'
+                IMAGE_BASE_PATH + "final_gift2.jpg"  // 原 '圖7.jpg'
+            ];
+            
+            function animateFinalGift() {
+                finalAnimIndex = (finalAnimIndex + 1) % finalAnimImages.length;
+                
+                // 禮物盒變為彩蛋圖片並持續閃爍
+                contentDisplay.innerHTML = `
+                    <div class="p-5 rounded-xl text-center shadow-2xl bg-pink-100 border-pink-400">
+                        <h2 class="text-3xl font-extrabold mb-3 text-pink-600">✨ 年度彩蛋：許願基金！ ✨</h2>
+                        <img src="${finalAnimImages[finalAnimIndex]}" alt="最終彩蛋" class="w-24 h-24 mx-auto object-contain animate-pulse mb-3" />
+                        <p class="text-xl font-medium text-pink-700">彩蛋！您額外獲得了「年度許願基金」！</p>
+                    </div>
+                `;
+            }
+
+            // 最終動畫執行 3 秒
+            const interval = setInterval(animateFinalGift, 500);
+
+            setTimeout(() => {
+                clearInterval(interval);
+                container.style.animation = 'none'; // 移除強光
+                loadingSpinner.classList.add('hidden-item');
+                message.textContent = '🥳 終極彩蛋已發放！遊戲結束。';
+                
+                actionArea.innerHTML = `
+                    <button id="endButton" class="w-full sm:w-auto bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-150">
+                        關閉遊戲 (重置)
+                    </button>
+                `;
+                document.getElementById('endButton').onclick = resetGame;
+            }, 3000);
+        }
+
+        // 載入時初始化，確保 startButton 存在且綁定
+        window.onload = function() {
+            resetGame(); 
+
+            // CSS Background Fix: 替換 CSS 中的背景圖片路徑
+            // 由於 CSS 無法直接使用 JS 變數，我們用 JS 插入一個 style 覆寫背景圖路徑
+            const styleElement = document.createElement('style');
+            styleElement.innerHTML = `
+                .celebration-bg {
+                    background-image: url('${IMAGE_BASE_PATH}background.jpg'); /* 修正為安全路徑 */
+                }
+            `;
+            document.head.appendChild(styleElement);
+        };
+    </script>
+</body>
+</html>
